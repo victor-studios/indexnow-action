@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: dist/action.mjs is up to date
+        run: git diff --exit-code -- dist
+      - run: npm pack --dry-run
+
+  action:
+    name: Run the action from this checkout
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build a tiny site with one leaked canonical
+        run: |
+          mkdir -p site-good site-bad
+          echo '<link rel="canonical" href="https://example.com/"><meta property="og:url" content="https://example.com/">' > site-good/index.html
+          echo '<link rel="canonical" href="http://localhost:3000/">' > site-bad/index.html
+      - name: Clean build passes; dry run sends nothing
+        id: good
+        uses: ./
+        with:
+          host: example.com
+          key: example-indexnow-key
+          urls: |
+            /
+            /about
+          check-dir: site-good
+          expect-host: "true"
+          require: canonical,og:url
+          dry-run: "true"
+      - name: Dry run counted two URLs
+        run: test "${{ steps.good.outputs.submitted }}" = "2"
+      - name: Leaked canonical fails
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          host: example.com
+          check-dir: site-bad
+          check-only: "true"
+      - name: The leak was caught
+        run: test "${{ steps.bad.outcome }}" = "failure" && test "${{ steps.bad.outputs.leaks }}" = "1"

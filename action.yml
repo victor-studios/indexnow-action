@@ -1,0 +1,83 @@
+name: "IndexNow Submit and Canonical Check"
+description: "Submit a sitemap (index files included) to IndexNow in batches, and fail the build when a canonical or og:url tag points at localhost or a staging host."
+author: "Victor Studios"
+branding:
+  icon: "send"
+  color: "blue"
+inputs:
+  host:
+    description: "The site's host, for example example.com. Every submitted URL must be on exactly this host."
+    required: true
+  key:
+    description: "Your IndexNow key (8 to 128 letters, numbers or dashes). Not needed when key-file-dir is set or check-only is true."
+    required: false
+  key-file-dir:
+    description: "Folder in the checked-out repo that holds <key>.txt, for example public. The key is read from the file name."
+    required: false
+  key-location:
+    description: "URL where the key file is served. Default: https://<host>/<key>.txt"
+    required: false
+  sitemap-url:
+    description: "Sitemap or sitemap index to read. Default: https://<host>/sitemap.xml (when no urls are given)."
+    required: false
+  urls:
+    description: "URLs or paths to submit, one per line or comma-separated. Submitted as well as sitemap-url when both are set."
+    required: false
+  since:
+    description: "Only submit sitemap entries whose lastmod is within this span (24h, 7d, 2w) or after this date (2026-01-31)."
+    required: false
+  dry-run:
+    description: "true: do everything except the POST to IndexNow."
+    required: false
+    default: "false"
+  endpoint:
+    description: "IndexNow endpoint."
+    required: false
+    default: "https://api.indexnow.org/indexnow"
+  batch-size:
+    description: "URLs per request, up to 10000."
+    required: false
+    default: "10000"
+  verify-key:
+    description: "Fetch the key file first and stop if it is missing or does not contain the key."
+    required: false
+    default: "true"
+  check-dir:
+    description: "Folder of built output (out, dist, _site, .next/server/app) to scan for canonical, og:url, JSON-LD, sitemap, llms.txt and robots.txt URLs on localhost or private hosts. Nothing is submitted when a leak is found."
+    required: false
+  check-pages:
+    description: "Fetch this many of the URLs about to be submitted and scan the live pages too."
+    required: false
+    default: "0"
+  forbidden-hosts:
+    description: "Extra hosts to reject, comma- or newline-separated. *.vercel.app style wildcards are allowed."
+    required: false
+  expect-host:
+    description: "true: canonical and og:url must be on host."
+    required: false
+    default: "false"
+  require:
+    description: "Surfaces that must appear at least once in check-dir, for example canonical,og:url."
+    required: false
+  check-only:
+    description: "true: run the checks and submit nothing."
+    required: false
+    default: "false"
+  fail-on-error:
+    description: "false: a refused submission is a warning, not a failed job. A leaked URL always fails."
+    required: false
+    default: "true"
+outputs:
+  submitted:
+    description: "Number of URLs IndexNow accepted (or that a dry run would have sent)."
+  skipped:
+    description: "Number of URLs left out because they are not on host."
+  batches:
+    description: "Number of requests."
+  leaks:
+    description: "Number of leaked URLs found by the checks."
+  ok:
+    description: "true when every check passed and every batch was accepted."
+runs:
+  using: "node24"
+  main: "dist/action.mjs"
