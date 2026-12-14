@@ -1,0 +1,45 @@
+# Build, check the build for leaked hosts, deploy, then tell IndexNow.
+# Copy to .github/workflows/indexnow.yml and replace example.com.
+name: Deploy and submit to IndexNow
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          SITE_URL: https://example.com
+
+      # Fails the job if a canonical, og:url, JSON-LD, sitemap or llms.txt URL
+      # points at localhost, a private address or a preview host.
+      - name: Check the build for leaked hosts
+        uses: victor-studios/indexnow-action@v0
+        with:
+          host: example.com
+          check-dir: .next/server/app # or out, dist, _site
+          forbidden-hosts: "*.vercel.app, staging.example.com"
+          expect-host: "true"
+          require: canonical,og:url
+          check-only: "true"
+
+      # ... your deploy step goes here ...
+
+      - name: Submit pages changed in the last day
+        uses: victor-studios/indexnow-action@v0
+        with:
+          host: example.com
+          key: ${{ vars.INDEXNOW_KEY }}
+          since: 24h

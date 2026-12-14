@@ -1,0 +1,63 @@
+{
+  "name": "@victor-studios/indexnow-action",
+  "version": "0.1.0",
+  "description": "Submit a sitemap (index files included) to IndexNow in batches, and fail the build when a canonical or og:url tag points at localhost or a staging host. GitHub Action, CLI and library.",
+  "license": "MIT",
+  "author": "Victor Studios (https://victorstudios.org)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/victor-studios/indexnow-action.git"
+  },
+  "homepage": "https://github.com/victor-studios/indexnow-action#readme",
+  "bugs": "https://github.com/victor-studios/indexnow-action/issues",
+  "keywords": [
+    "indexnow",
+    "sitemap",
+    "seo",
+    "bing",
+    "yandex",
+    "github-action",
+    "canonical",
+    "cli"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "bin": {
+    "indexnow-submit": "lib/cli.js"
+  },
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "npm run build:lib && npm run build:action",
+    "build:lib": "tsc -p tsconfig.build.json",
+    "build:action": "esbuild src/action-main.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/action.mjs --legal-comments=none",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepack": "npm run build:lib"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}
