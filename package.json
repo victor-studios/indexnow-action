@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Submit a sitemap (index files included) to IndexNow in batches, and fail the build when a canonical or og:url tag points at localhost or a staging host. GitHub Action, CLI and library.",
   "license": "MIT",
-  "author": "Victor Studios (https://victorstudios.org)",
+  "author": "Victor Studios (https://vstd.io)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/victor-studios/indexnow-action.git"

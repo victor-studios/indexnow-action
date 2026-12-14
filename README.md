@@ -219,4 +219,4 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Th
 
 ---
 
-Built by [Victor Studios](https://victorstudios.org). Extracted from the scripts that [Snoutdex](https://snoutdex.io) and [vstd.io](https://vstd.io) run on every build and deploy.
+Built by [Victor Studios](https://vstd.io). Extracted from the scripts that [Snoutdex](https://snoutdex.io) and [vstd.io](https://vstd.io) run on every build and deploy.
