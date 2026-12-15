@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/victor-studios/indexnow-action/actions/workflows/ci.yml/badge.svg)](https://github.com/victor-studios/indexnow-action/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/victor-studios/indexnow-action/badge)](https://scorecard.dev/viewer/?uri=github.com/victor-studios/indexnow-action)
 
 A GitHub Action and CLI that submits your sitemap to [IndexNow](https://www.indexnow.org/) after each deploy, and fails the build if a canonical or `og:url` tag points at localhost or a staging host.
 
@@ -228,4 +229,4 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Th
 
 ---
 
-Built by [Victor Studios](https://vstd.io). Extracted from the scripts that [Snoutdex](https://snoutdex.io) and [vstd.io](https://vstd.io) run on every build and deploy.
+Built by [Victor Studios](https://github.com/victor-studios). Documentation: [victor-studios.github.io/open-source](https://victor-studios.github.io/open-source/packages/indexnow-action). Extracted from the scripts our own sites run on every build and deploy.
