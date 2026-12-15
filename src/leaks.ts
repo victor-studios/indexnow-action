@@ -4,7 +4,18 @@ import { join, relative, sep } from "node:path";
 import { normalizeHost } from "./indexnow.js";
 
 /** Where a URL was found. */
-export type Surface = "canonical" | "og:url" | "twitter:url" | "alternate" | "JSON-LD" | "sitemap" | "llms.txt" | "robots.txt";
+export type Surface =
+  | "canonical"
+  | "og:url"
+  | "twitter:url"
+  | "og:image"
+  | "twitter:image"
+  | "refresh"
+  | "alternate"
+  | "JSON-LD"
+  | "sitemap"
+  | "llms.txt"
+  | "robots.txt";
 
 export interface FoundUrl {
   surface: Surface;
@@ -92,7 +103,21 @@ function parseUrl(value: string): URL | undefined {
   return;
 }
 
-/** Pulls the canonical, og:url, twitter:url, hreflang alternates and JSON-LD URLs out of a rendered page. */
+/** The target of `<meta http-equiv="refresh" content="0; url=...">`, or nothing for a plain `content="30"`. */
+export function refreshUrl(content: string): string | undefined {
+  const match = content.match(/^\s*[\d.]*\s*[;,]?\s*url\s*=\s*(.*)$/i);
+  if (!match) return;
+  const url = (match[1] as string)
+    .trim()
+    .replace(/^(["'])(.*)\1$/, "$2")
+    .trim();
+  return url || undefined;
+}
+
+/**
+ * Pulls the canonical, og:url, twitter:url, og:image, twitter:image, meta refresh,
+ * hreflang alternates and JSON-LD URLs out of a rendered page.
+ */
 export function scanHtml(html: string): { urls: FoundUrl[]; errors: string[] } {
   const urls: FoundUrl[] = [];
   const errors: string[] = [];
@@ -108,6 +133,14 @@ export function scanHtml(html: string): { urls: FoundUrl[]; errors: string[] } {
       const key = (attrs.property ?? attrs.name ?? "").toLowerCase();
       if (key === "og:url") urls.push({ surface: "og:url", url: attrs.content });
       if (key === "twitter:url") urls.push({ surface: "twitter:url", url: attrs.content });
+      if (key === "og:image" || key === "og:image:url" || key === "og:image:secure_url") {
+        urls.push({ surface: "og:image", url: attrs.content });
+      }
+      if (key === "twitter:image" || key === "twitter:image:src") urls.push({ surface: "twitter:image", url: attrs.content });
+      if ((attrs["http-equiv"] ?? "").toLowerCase() === "refresh") {
+        const target = refreshUrl(attrs.content);
+        if (target) urls.push({ surface: "refresh", url: target });
+      }
     }
   }
   for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
@@ -188,7 +221,7 @@ function classify(file: string): "html" | Surface | undefined {
 
 /**
  * Scans a folder of built output (`out/`, `dist/`, `_site/`, `.next/server/app`, ...)
- * for canonical, og:url, JSON-LD, sitemap, llms.txt and robots.txt URLs on a host
+ * for canonical, og:url, og:image, meta refresh, JSON-LD, sitemap, llms.txt and robots.txt URLs on a host
  * that should never ship.
  */
 export async function checkDir(dir: string, options: CheckDirOptions = {}): Promise<CheckDirResult> {
@@ -240,6 +273,9 @@ export const SURFACES: readonly Surface[] = [
   "canonical",
   "og:url",
   "twitter:url",
+  "og:image",
+  "twitter:image",
+  "refresh",
   "alternate",
   "JSON-LD",
   "sitemap",

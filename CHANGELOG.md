@@ -6,6 +6,12 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `sitemap-url` (CLI `--sitemap`) also reads RSS 2.0 and Atom feeds: each item's `<link>` (Atom: the `rel="alternate"` link) is submitted, and `since` reads `<pubDate>` (Atom: `<updated>`). (#1)
+- `limit` input and `--limit <n>` flag: submit at most n URLs, counted after duplicates and off-host URLs are dropped. The log says how many were left out. (#2)
+- The leak check reads `og:image`, `twitter:image` and the URL in `<meta http-equiv="refresh">`. `expect-host` still applies to canonical and `og:url` only, since images often live on a CDN. (#3)
+
 ### Fixed
 
 - The leak check now flags IPv4 addresses written inside IPv6 (`http://[::ffff:127.0.0.1]/`), which slipped through before.

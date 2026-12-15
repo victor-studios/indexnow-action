@@ -33,6 +33,8 @@ export interface RunOptions {
   dryRun?: boolean;
   endpoint?: string;
   batchSize?: number;
+  /** Submit at most this many URLs, counted after duplicates and off-host URLs are dropped. */
+  limit?: number;
   /** Fetch the key file first and stop if it is missing or wrong. Default true. */
   verifyKey?: boolean;
   /** Folder of built output to scan for leaked hosts before anything is submitted. */
@@ -162,13 +164,22 @@ export async function run(options: RunOptions): Promise<RunResult> {
   }
 
   const prepared = prepareUrls(host, inputs);
-  result.urls = prepared.urls;
   result.skipped = prepared.skipped;
   if (prepared.skipped.length > 0) {
     log(`Skipped ${prepared.skipped.length} URL${prepared.skipped.length === 1 ? "" : "s"} that IndexNow would refuse:`);
     for (const item of prepared.skipped.slice(0, 20)) log(`  ${item.url} (${item.reason})`);
     if (prepared.skipped.length > 20) log(`  ...and ${prepared.skipped.length - 20} more`);
   }
+  if (options.limit !== undefined) {
+    if (!Number.isInteger(options.limit) || options.limit < 1)
+      throw new Error(`limit must be a whole number of at least 1, got ${options.limit}`);
+    const leftOut = prepared.urls.length - options.limit;
+    if (leftOut > 0) {
+      prepared.urls = prepared.urls.slice(0, options.limit);
+      log(`Limit ${options.limit}: left out ${leftOut} URL${leftOut === 1 ? "" : "s"}`);
+    }
+  }
+  result.urls = prepared.urls;
 
   if (options.checkPages && options.checkPages > 0 && prepared.urls.length > 0) {
     const live = await checkLivePages(prepared.urls, options.checkPages, options, host);

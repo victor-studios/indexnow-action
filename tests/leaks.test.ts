@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkDir, formatFinding, hostMatches, isLocalHost, judgeUrls, scanHtml, scanText } from "../src/leaks.js";
+import { SURFACES, checkDir, formatFinding, hostMatches, isLocalHost, judgeUrls, refreshUrl, scanHtml, scanText } from "../src/leaks.js";
 
 const dirs: string[] = [];
 function site(files: Record<string, string>): string {
@@ -133,6 +133,63 @@ describe("scanHtml", () => {
     const { urls, errors } = scanHtml(page(`<script type="application/ld+json">{"url": "https://example.com/a",}</script>`));
     expect(urls).toEqual([]);
     expect(errors).toEqual(["could not parse a JSON-LD block"]);
+  });
+});
+
+describe("og:image, twitter:image and meta refresh", () => {
+  it("reads og:image, twitter:image and the URL of a meta refresh", () => {
+    const { urls } = scanHtml(
+      page(`<meta property="og:image" content="http://localhost:3000/og.png">
+        <meta property="og:image:secure_url" content="https://cdn.example.com/og.png">
+        <meta name="twitter:image" content="http://127.0.0.1:3000/tw.png">
+        <meta http-equiv="refresh" content="0; url=http://localhost:3000/new">`),
+    );
+    expect(urls).toEqual([
+      { surface: "og:image", url: "http://localhost:3000/og.png" },
+      { surface: "og:image", url: "https://cdn.example.com/og.png" },
+      { surface: "twitter:image", url: "http://127.0.0.1:3000/tw.png" },
+      { surface: "refresh", url: "http://localhost:3000/new" },
+    ]);
+    expect(SURFACES).toEqual(expect.arrayContaining(["og:image", "twitter:image", "refresh"]));
+  });
+
+  it("reads the refresh URL in its usual spellings, and nothing from a plain delay", () => {
+    expect(refreshUrl("0; url=http://localhost:3000/new")).toBe("http://localhost:3000/new");
+    expect(refreshUrl("5;URL='http://localhost:3000/new'")).toBe("http://localhost:3000/new");
+    expect(refreshUrl("0, url = https://example.com/x")).toBe("https://example.com/x");
+    expect(refreshUrl("url=/relative")).toBe("/relative");
+    expect(refreshUrl("30")).toBeUndefined();
+    expect(refreshUrl("0; url=")).toBeUndefined();
+    const { urls } = scanHtml(page(`<meta http-equiv="Refresh" content="30"><META HTTP-EQUIV="refresh" CONTENT="0;url=/next">`));
+    expect(urls).toEqual([{ surface: "refresh", url: "/next" }]);
+  });
+
+  it("flags local hosts in images and refreshes, but expectHost does not apply to them", () => {
+    const { urls } = scanHtml(
+      page(`<link rel="canonical" href="https://example.com/a">
+        <meta property="og:image" content="https://cdn.example.net/og.png">
+        <meta name="twitter:image" content="https://images.example.org/tw.png">
+        <meta http-equiv="refresh" content="0; url=https://example.org/moved">
+        <meta property="og:image" content="http://localhost:3000/og.png">
+        <meta http-equiv="refresh" content="0; url=http://localhost:3000/new">`),
+    );
+    expect(judgeUrls("index.html", urls, { expectHost: "example.com" })).toEqual([
+      { source: "index.html", surface: "og:image", host: "localhost:3000", reason: "local or private host" },
+      { source: "index.html", surface: "refresh", host: "localhost:3000", reason: "local or private host" },
+    ]);
+  });
+
+  it("checkDir catches a leaked og:image and can require one", async () => {
+    const dir = site({
+      "index.html": page(
+        `<link rel="canonical" href="https://example.com/"><meta property="og:image" content="http://localhost:3000/og.png">`,
+      ),
+    });
+    const result = await checkDir(dir, { require: ["og:image", "refresh"] });
+    expect(result.findings).toEqual([
+      { source: "index.html", surface: "og:image", host: "localhost:3000", reason: "local or private host" },
+    ]);
+    expect(result.errors).toEqual([`No refresh URL found anywhere in ${dir}`]);
   });
 });
 

@@ -96,18 +96,19 @@ Only the host is printed, never the full URL, so a token in a query string canno
 | `key` | | Your IndexNow key. Not needed with `key-file-dir` or `check-only`. |
 | `key-file-dir` | | Folder in the checkout that holds `<key>.txt`, for example `public`. The key is read from the file name. |
 | `key-location` | `https://<host>/<key>.txt` | Where the key file is served, if not at the root. |
-| `sitemap-url` | `https://<host>/sitemap.xml` | Sitemap or sitemap index to read. Gzipped sitemaps work. |
+| `sitemap-url` | `https://<host>/sitemap.xml` | Sitemap or sitemap index to read. Gzipped sitemaps work. An RSS 2.0 or Atom feed works too: each item's `<link>` (Atom: the `rel="alternate"` link) is submitted, and `since` reads `<pubDate>` (Atom: `<updated>`). |
 | `urls` | | URLs or paths to submit, one per line or comma-separated. Used as well as `sitemap-url` when both are set; used alone when `sitemap-url` is not set. |
 | `since` | | Only submit sitemap entries whose `<lastmod>` is within a span (`90m`, `24h`, `7d`, `2w`) or after a date (`2026-01-31`). Entries without `<lastmod>` are left out. |
 | `dry-run` | `false` | Do everything except the POST to IndexNow. |
 | `endpoint` | `https://api.indexnow.org/indexnow` | IndexNow endpoint. Engines share submissions, so one endpoint is enough. |
 | `batch-size` | `10000` | URLs per request (1 to 10,000). |
+| `limit` | | Submit at most this many URLs, counted after duplicates and off-host URLs are dropped. Handy for a first try on a large site. |
 | `verify-key` | `true` | Fetch the key file first and stop if it is missing or wrong. |
 | `check-dir` | | Folder of built output to scan for leaked hosts before anything is submitted. |
 | `check-pages` | `0` | Fetch this many of the URLs about to be submitted and scan the live pages too. |
 | `forbidden-hosts` | | Extra hosts to reject. Exact (`staging.example.com`) or wildcard (`*.vercel.app`). |
 | `expect-host` | `false` | Require canonical and `og:url` to be on `host`. |
-| `require` | | Surfaces that must appear at least once in `check-dir`: any of `canonical`, `og:url`, `twitter:url`, `alternate`, `JSON-LD`, `sitemap`, `llms.txt`, `robots.txt`. Catches a build that silently lost its canonical tags. |
+| `require` | | Surfaces that must appear at least once in `check-dir`: any of `canonical`, `og:url`, `twitter:url`, `og:image`, `twitter:image`, `refresh`, `alternate`, `JSON-LD`, `sitemap`, `llms.txt`, `robots.txt`. Catches a build that silently lost its canonical tags. |
 | `check-only` | `false` | Run the checks and submit nothing. |
 | `fail-on-error` | `true` | `false` turns a refused submission into a warning. A leaked URL always fails the job. |
 
@@ -170,6 +171,9 @@ Everything is typed. `run()` is the whole pipeline as the Action runs it. Every 
 | `canonical` | `<link rel="canonical" href>` |
 | `og:url` | `<meta property="og:url" content>` |
 | `twitter:url` | `<meta name="twitter:url" content>` |
+| `og:image` | `<meta property="og:image" content>` (also `og:image:url` and `og:image:secure_url`) |
+| `twitter:image` | `<meta name="twitter:image" content>` |
+| `refresh` | the URL after `url=` in `<meta http-equiv="refresh" content>` |
 | `alternate` | `<link rel="alternate" hreflang href>` |
 | `JSON-LD` | every URL inside `<script type="application/ld+json">` |
 | `sitemap` | every URL in `*.xml` |
@@ -195,9 +199,9 @@ HTML entities and JSON escapes are decoded first, so `http://&#108;ocalhost` and
 | | indexnow-action | [bojieyang/indexnow-action](https://github.com/bojieyang/indexnow-action) | Official IndexNow plugins (WordPress, Cloudflare) |
 | --- | --- | --- | --- |
 | Sitemap index files | Yes, nested | Yes | Not needed |
-| RSS and Atom feeds as a source | No | **Yes** | Not needed |
+| RSS and Atom feeds as a source | Yes | Yes | Not needed |
 | `lastmod` filter | `since` (span or date) | `since` + `since-unit`, on by default | Automatic |
-| URLs per run | All of them, 10,000 per request | `limit`, default 100 | Automatic |
+| URLs per run | All of them, or `limit`; 10,000 per request | `limit`, default 100 | Automatic |
 | Skips off-host URLs, checks the key file first | Yes | Not documented | Not needed |
 | Canonical / `og:url` leak check | **Yes** | No | No |
 | CLI and library | Yes | No | No |

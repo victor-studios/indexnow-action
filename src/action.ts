@@ -68,6 +68,7 @@ export async function runAction(io: ActionIo): Promise<number> {
       dryRun: parseBoolean(getInput(env, "dry-run"), "dry-run"),
       endpoint: getInput(env, "endpoint") || undefined,
       batchSize: parseCount(getInput(env, "batch-size"), "batch-size", 1),
+      limit: parseCount(getInput(env, "limit"), "limit", 1),
       verifyKey: parseBoolean(getInput(env, "verify-key"), "verify-key", true),
       checkDir: getInput(env, "check-dir") || undefined,
       checkPages: parseCount(getInput(env, "check-pages"), "check-pages"),

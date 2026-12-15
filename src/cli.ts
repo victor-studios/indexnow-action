@@ -24,11 +24,14 @@ Submit options:
   --dry-run               Do everything except the POST to IndexNow
   --endpoint <url>        IndexNow endpoint (default https://api.indexnow.org/indexnow)
   --batch-size <n>        URLs per request, up to 10000 (default 10000)
+  --limit <n>             Submit at most n URLs (counted after duplicates and
+                          off-host URLs are dropped)
   --no-verify-key         Do not fetch the key file before submitting
 
 Check options (also usable when submitting):
-  --check-dir <dir>       Scan built output for canonical, og:url, JSON-LD, sitemap,
-                          llms.txt and robots.txt URLs on localhost or private hosts
+  --check-dir <dir>       Scan built output for canonical, og:url, og:image, meta refresh,
+                          JSON-LD, sitemap, llms.txt and robots.txt URLs on localhost
+                          or private hosts
   --check-pages <n>       Fetch the first n URLs and scan the live pages too
   --forbid <hosts>        Extra hosts to reject, comma-separated; *.vercel.app style allowed
   --expect-host           Require canonical and og:url to be on --host
@@ -114,6 +117,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     };
     try {
       options.batchSize = parseCount(values["batch-size"], "--batch-size", 1);
+      options.limit = parseCount(values.limit, "--limit", 1);
       options.checkPages = parseCount(values["check-pages"], "--check-pages");
       options.timeoutMs = parseCount(values.timeout, "--timeout", 1);
       options.require = parseSurfaces((values.require ?? []).join(","));
@@ -168,6 +172,7 @@ function parse(argv: readonly string[]) {
       "dry-run": { type: "boolean" },
       endpoint: { type: "string" },
       "batch-size": { type: "string" },
+      limit: { type: "string" },
       "no-verify-key": { type: "boolean" },
       "check-dir": { type: "string" },
       "check-pages": { type: "string" },
