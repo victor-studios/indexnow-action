@@ -1,4 +1,4 @@
-# Submit the whole sitemap once a week, and only what changed every night.
+# Submit what changed in the last day every night, and the whole sitemap when you start it by hand.
 name: IndexNow
 
 on:
@@ -15,11 +15,23 @@ jobs:
   submit:
     runs-on: ubuntu-latest
     steps:
-      - uses: victor-studios/indexnow-action@v0
+      - name: Submit pages changed in the last day
+        if: ${{ !inputs.full }}
+        uses: victor-studios/indexnow-action@v0
         with:
           host: example.com
           key: ${{ vars.INDEXNOW_KEY }}
           sitemap-url: https://example.com/sitemap.xml
-          since: ${{ inputs.full && '' || '24h' }}
+          since: 24h
+          check-pages: 5
+          forbidden-hosts: "*.vercel.app"
+
+      - name: Submit the whole sitemap
+        if: ${{ inputs.full }}
+        uses: victor-studios/indexnow-action@v0
+        with:
+          host: example.com
+          key: ${{ vars.INDEXNOW_KEY }}
+          sitemap-url: https://example.com/sitemap.xml
           check-pages: 5
           forbidden-hosts: "*.vercel.app"

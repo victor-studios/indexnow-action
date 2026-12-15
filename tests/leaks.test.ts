@@ -49,6 +49,20 @@ describe("isLocalHost", () => {
     }
   });
 
+  it("flags IPv4 addresses written inside IPv6", () => {
+    for (const url of [
+      "http://[::ffff:127.0.0.1]/a",
+      "http://[::ffff:10.0.0.1]/a",
+      "http://[::ffff:192.168.1.1]/a",
+      "http://[0:0:0:0:0:ffff:7f00:1]/a",
+    ]) {
+      const findings = judgeUrls("index.html", [{ surface: "canonical", url }]);
+      expect(findings, url).toHaveLength(1);
+    }
+    expect(isLocalHost("::ffff:127.0.0.1")).toBe(true);
+    expect(isLocalHost("[::ffff:8.8.8.8]")).toBe(false);
+  });
+
   it("leaves public hosts alone", () => {
     for (const host of [
       "example.com",
@@ -242,5 +256,11 @@ describe("checkDir", () => {
     });
     const result = await checkDir(dir, { forbiddenHosts: ["*.vercel.app"], expectHost: "example.com" });
     expect(result.findings.map((finding) => finding.reason)).toEqual(["forbidden host", "expected example.com"]);
+  });
+});
+
+describe("checkDir with a folder that is not there", () => {
+  it("says what to do instead of a raw ENOENT", async () => {
+    await expect(checkDir(join(tmpdir(), "leaks-no-such-folder"))).rejects.toThrow(/not a folder.*Build the site first/);
   });
 });
