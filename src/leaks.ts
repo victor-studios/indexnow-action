@@ -1,3 +1,4 @@
+import type { Dirent } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { normalizeHost } from "./indexnow.js";
@@ -46,6 +47,16 @@ export function isLocalHost(hostname: string): boolean {
     .replace(/^\[|\]$/g, "")
     .replace(/\.$/, "");
   if (host === "localhost" || host === "0.0.0.0" || host === "::1" || host === "::") return true;
+  // An IPv4 address written inside IPv6 (::ffff:127.0.0.1, which URL parsing turns into ::ffff:7f00:1).
+  const mapped =
+    host.match(/^(?:0{1,4}:){5}ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/) ?? host.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mapped) {
+    const high = Number.parseInt(mapped[1] as string, 16);
+    const low = Number.parseInt(mapped[2] as string, 16);
+    return isLocalHost(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+  }
+  const dotted = host.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (dotted) return isLocalHost(dotted[1] as string);
   if (/\.(localhost|local|test|internal|lan|home\.arpa)$/.test(host)) return true;
   // Wildcard DNS services that map any name to an IP address, used for previews and tunnels.
   if (/(^|\.)(sslip\.io|nip\.io|xip\.io|localtest\.me|lvh\.me)$/.test(host)) return true;
@@ -181,7 +192,15 @@ function classify(file: string): "html" | Surface | undefined {
  * that should never ship.
  */
 export async function checkDir(dir: string, options: CheckDirOptions = {}): Promise<CheckDirResult> {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  let entries: Dirent[];
+  try {
+    entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT" || (error as NodeJS.ErrnoException).code === "ENOTDIR") {
+      throw new Error(`check-dir "${dir}" is not a folder. Build the site first, or fix the path.`);
+    }
+    throw error;
+  }
   const findings: Finding[] = [];
   const errors: string[] = [];
   const seen = new Set<Surface>();

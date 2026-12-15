@@ -115,15 +115,18 @@ Outputs: `submitted`, `skipped`, `batches`, `leaks`, `ok`.
 
 ## CLI
 
+The npm package `@victor-studios/indexnow-action` is not published yet. Until it is, build the CLI from a clone (Node 20.12 or newer):
+
 ```sh
-npx @victor-studios/indexnow-action --host example.com --key "$INDEXNOW_KEY"
+git clone https://github.com/victor-studios/indexnow-action.git
+cd indexnow-action
+npm ci && npm run build:lib
+node lib/cli.js --host example.com --key "$INDEXNOW_KEY"
 ```
 
-The installed command is `indexnow-submit`:
+The command is called `indexnow-submit` (it is what `npm install` puts on your path once the package is on npm). The examples below use that name:
 
 ```sh
-npm install --save-dev @victor-studios/indexnow-action
-
 # The whole sitemap (index files followed)
 indexnow-submit --host example.com --key-file-dir public
 
@@ -143,6 +146,8 @@ indexnow-submit check out --forbid "*.vercel.app,staging.example.com"
 `indexnow-submit --help` lists every option. `INDEXNOW_HOST` and `INDEXNOW_KEY` are read from the environment when the flags are absent. Exit codes: `0` success, `1` a check or submission failed, `2` bad usage. `--json` prints the full result for scripts.
 
 ## Library
+
+The same npm note applies: until the package is published, import from a built clone.
 
 ```ts
 import { checkDir, collectSitemap, prepareUrls, submitUrls } from "@victor-studios/indexnow-action";
@@ -170,7 +175,7 @@ Everything is typed. `run()` is the whole pipeline as the Action runs it. Every 
 | `sitemap` | every URL in `*.xml` |
 | `llms.txt`, `robots.txt` | every URL in those files |
 
-Rejected by default: `localhost` and `*.localhost`, loopback and private IP ranges (`127.*`, `10.*`, `192.168.*`, `172.16–31.*`, `169.254.*`, `::1`, `fc00::/7`), `*.local`, `*.test`, `*.internal`, and wildcard-DNS preview names (`*.sslip.io`, `*.nip.io`, `*.xip.io`, `*.lvh.me`, `*.localtest.me`). Add your own with `forbidden-hosts`.
+Rejected by default: `localhost` and `*.localhost`, loopback and private IP ranges (`127.*`, `10.*`, `192.168.*`, `172.16–31.*`, `169.254.*`, `::1`, `fc00::/7`), `*.local`, `*.test`, `*.internal`, `*.lan`, `*.home.arpa`, IPv4 addresses written inside IPv6 (`::ffff:127.0.0.1`), and wildcard-DNS preview names (`*.sslip.io`, `*.nip.io`, `*.xip.io`, `*.lvh.me`, `*.localtest.me`). Add your own with `forbidden-hosts`.
 
 HTML entities and JSON escapes are decoded first, so `http://&#108;ocalhost` and `http:\/\/localhost` are both caught. Next.js prerender files (`sitemap.xml.body`, `llms.txt.body`) are read as what they are. The scanner uses pattern matching, not a full HTML parser: it reads rendered `<link>`, `<meta>` and JSON-LD tags, which is what crawlers read too.
 
