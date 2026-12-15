@@ -8,8 +8,8 @@ export interface SitemapEntry {
 }
 
 export interface ParsedSitemap {
-  /** `index` lists other sitemaps; `urlset` lists pages. */
-  kind: "index" | "urlset";
+  /** `index` lists other sitemaps; `urlset` lists pages; `feed` is an RSS 2.0 or Atom feed of pages. */
+  kind: "index" | "urlset" | "feed";
   entries: SitemapEntry[];
 }
 
@@ -37,18 +37,67 @@ function firstTag(block: string, tag: string): string | undefined {
   return value || undefined;
 }
 
-/** Reads a sitemap or sitemap index. Does not validate against the schema. */
+function xmlAttributes(tag: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const match of tag.matchAll(/([^\s=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    out[(match[1] as string).toLowerCase()] = decodeXmlText(match[2] ?? match[3] ?? "");
+  }
+  return out;
+}
+
+/** The local name of the document's first element: `urlset`, `sitemapindex`, `rss`, `feed`, ... */
+function rootElement(text: string): string | undefined {
+  const match = text.match(/<(?![?!])(?:[\w.-]+:)?([\w.-]+)/);
+  return match?.[1]?.toLowerCase();
+}
+
+function blocks(text: string, tag: string): string[] {
+  return [...text.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, "gi"))].map((match) => match[1] as string);
+}
+
+function entry(loc: string | undefined, lastmod: string | undefined): SitemapEntry | undefined {
+  if (!loc) return;
+  return lastmod ? { loc, lastmod } : { loc };
+}
+
+/** Atom: the `rel="alternate"` link, or a link with no `rel`, which means the same. */
+function atomLink(block: string): string | undefined {
+  for (const match of block.matchAll(/<link\b([^>]*?)\/?>/gi)) {
+    const attrs = xmlAttributes(match[1] as string);
+    const rel = (attrs.rel ?? "alternate").trim().toLowerCase();
+    if (rel === "alternate" && attrs.href) return attrs.href;
+  }
+  return;
+}
+
+/**
+ * Reads a sitemap, a sitemap index, an RSS 2.0 feed or an Atom feed.
+ * Does not validate against the schema.
+ */
 export function parseSitemap(xml: string): ParsedSitemap {
   const text = xml.replace(/<!--[\s\S]*?-->/g, "");
-  const kind = /<sitemapindex[\s>]/i.test(text) ? "index" : "urlset";
-  const tag = kind === "index" ? "sitemap" : "url";
+  const root = rootElement(text);
   const entries: SitemapEntry[] = [];
-  for (const match of text.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, "gi"))) {
-    const block = match[1] as string;
-    const loc = firstTag(block, "loc");
-    if (!loc) continue;
-    const lastmod = firstTag(block, "lastmod");
-    entries.push(lastmod ? { loc, lastmod } : { loc });
+  if (root === "rss") {
+    for (const block of blocks(text, "item")) {
+      const found = entry(firstTag(block, "link"), firstTag(block, "pubDate"));
+      if (found) entries.push(found);
+    }
+    return { kind: "feed", entries };
+  }
+  if (root === "feed") {
+    for (const raw of blocks(text, "entry")) {
+      // An entry copied from another feed carries that feed's links and dates in <source>.
+      const block = raw.replace(/<source\b[\s\S]*?<\/source>/gi, "");
+      const found = entry(atomLink(block), firstTag(block, "updated"));
+      if (found) entries.push(found);
+    }
+    return { kind: "feed", entries };
+  }
+  const kind = /<sitemapindex[\s>]/i.test(text) ? "index" : "urlset";
+  for (const block of blocks(text, kind === "index" ? "sitemap" : "url")) {
+    const found = entry(firstTag(block, "loc"), firstTag(block, "lastmod"));
+    if (found) entries.push(found);
   }
   return { kind, entries };
 }
@@ -75,7 +124,7 @@ async function fetchSitemap(url: string, fetchImpl: FetchLike, timeoutMs: number
   let response: Response;
   try {
     response = await fetchImpl(url, {
-      headers: { Accept: "application/xml, text/xml, */*" },
+      headers: { Accept: "application/xml, text/xml, application/rss+xml, application/atom+xml, */*" },
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
@@ -89,7 +138,7 @@ async function fetchSitemap(url: string, fetchImpl: FetchLike, timeoutMs: number
 }
 
 /**
- * Reads a sitemap and, when it is an index, every sitemap it lists (and so on).
+ * Reads a sitemap (or an RSS or Atom feed) and, when it is an index, every sitemap it lists (and so on).
  * Each file is read once, however many indexes point at it.
  */
 export async function collectSitemap(sitemapUrl: string, options: CollectOptions = {}): Promise<CollectedSitemap> {

@@ -38,12 +38,15 @@ inputs:
     description: "URLs per request, up to 10000."
     required: false
     default: "10000"
+  limit:
+    description: "Submit at most this many URLs, counted after duplicates and off-host URLs are dropped. Default: no limit."
+    required: false
   verify-key:
     description: "Fetch the key file first and stop if it is missing or does not contain the key."
     required: false
     default: "true"
   check-dir:
-    description: "Folder of built output (out, dist, _site, .next/server/app) to scan for canonical, og:url, JSON-LD, sitemap, llms.txt and robots.txt URLs on localhost or private hosts. Nothing is submitted when a leak is found."
+    description: "Folder of built output (out, dist, _site, .next/server/app) to scan for canonical, og:url, og:image, meta refresh, JSON-LD, sitemap, llms.txt and robots.txt URLs on localhost or private hosts. Nothing is submitted when a leak is found."
     required: false
   check-pages:
     description: "Fetch this many of the URLs about to be submitted and scan the live pages too."

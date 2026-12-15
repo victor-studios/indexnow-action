@@ -123,6 +123,46 @@ describe("run, against a local server", () => {
     expect(site.posts).toHaveLength(1);
   });
 
+  it("with limit, submits only the first n URLs, counted after duplicates and off-host URLs are dropped", async () => {
+    site = await standardSite();
+    const base = {
+      host: site.host,
+      key: KEY,
+      keyLocation: `${site.origin}/${KEY}.txt`,
+      sitemapUrl: `${site.origin}/sitemap.xml`,
+      endpoint: `${site.origin}/indexnow`,
+    };
+    const log = capture();
+    const capped = await run({ ...base, limit: 2, log: log.out });
+    expect(capped).toMatchObject({ ok: true, submitted: 2 });
+    expect(capped.urls).toEqual([`${site.origin}/`, `${site.origin}/about`]);
+    expect(capped.skipped).toHaveLength(1);
+    expect(log.lines).toContain("Limit 2: left out 1 URL");
+    expect(site.posts.map((post) => post.urlList)).toEqual([[`${site.origin}/`, `${site.origin}/about`]]);
+
+    const roomy = capture();
+    const all = await run({ ...base, limit: 50, log: roomy.out });
+    expect(all).toMatchObject({ ok: true, submitted: 3 });
+    expect(roomy.lines.some((line) => line.startsWith("Limit"))).toBe(false);
+  });
+
+  it("rejects a limit below 1", async () => {
+    await expect(run({ host: "example.com", key: KEY, urls: ["/a"], dryRun: true, limit: 0 })).rejects.toThrow(/limit must be/);
+  });
+
+  it("reads an RSS feed as the URL source", async () => {
+    site = await startSite((origin) => ({
+      "/feed.xml": `<rss version="2.0"><channel><link>${origin}/</link>
+        <item><title><![CDATA[New]]></title><link>${origin}/posts/new</link><pubDate>Mon, 15 Jun 2026 08:00:00 GMT</pubDate></item>
+        <item><title>Old</title><link>${origin}/posts/old</link><pubDate>Thu, 01 Jan 2026 08:00:00 GMT</pubDate></item>
+      </channel></rss>`,
+    }));
+    const base = { host: site.host, key: KEY, sitemapUrl: `${site.origin}/feed.xml`, dryRun: true };
+    expect((await run(base)).urls).toEqual([`${site.origin}/posts/new`, `${site.origin}/posts/old`]);
+    const recent = await run({ ...base, since: "24h", now: new Date("2026-06-15T12:00:00Z") });
+    expect(recent.urls).toEqual([`${site.origin}/posts/new`]);
+  });
+
   it("submits explicit URLs without reading the sitemap", async () => {
     site = await standardSite();
     const result = await run({
@@ -215,6 +255,8 @@ describe("CLI", () => {
       ["--host", "example.com"],
       ["--nope"],
       ["--host", "example.com", "--key", KEY, "--batch-size", "zero"],
+      ["--host", "example.com", "--key", KEY, "--limit", "0"],
+      ["--host", "example.com", "--key", KEY, "--limit", "-3"],
       ["check"],
     ]) {
       const io = capture();
@@ -233,6 +275,28 @@ describe("CLI", () => {
     expect(code).toBe(0);
     expect(site.posts).toHaveLength(1);
     expect(io.lines.join("\n")).toMatch(/Batch 1\/1: 3 URLs, 200 OK/);
+  });
+
+  it("--limit caps the URLs submitted", async () => {
+    site = await standardSite();
+    const io = capture();
+    const code = await runCli(
+      [
+        "--sitemap",
+        `${site.origin}/sitemap.xml`,
+        "--endpoint",
+        `${site.origin}/indexnow`,
+        "--key-location",
+        `${site.origin}/${KEY}.txt`,
+        "--limit",
+        "1",
+      ],
+      { ...io, env: { INDEXNOW_HOST: site.host, INDEXNOW_KEY: KEY } },
+    );
+    expect(code).toBe(0);
+    expect(site.posts.map((post) => post.urlList)).toEqual([[`${site.origin}/`]]);
+    expect(io.lines).toContain("Limit 1: left out 2 URLs");
+    expect(HELP).toMatch(/--limit <n>/);
   });
 
   it("reads URLs from arguments and standard input, and prints JSON", async () => {
@@ -322,6 +386,16 @@ describe("Action", () => {
     expect(outputs(env)).toEqual({ submitted: "3", skipped: "1", batches: "2", leaks: "0", ok: "true" });
     expect(readFileSync(env.GITHUB_STEP_SUMMARY as string, "utf8")).toMatch(/Submitted 3 of 3 URLs/);
     expect(site.posts).toHaveLength(2);
+  });
+
+  it("limit caps the URLs submitted; a limit of 0 is a bad input", async () => {
+    site = await standardSite();
+    const env = actionEnv({ host: site.host, key: KEY, "sitemap-url": `${site.origin}/sitemap.xml`, "dry-run": "true", limit: "2" });
+    expect(await runAction({ env, out: () => {} })).toBe(0);
+    expect(outputs(env).submitted).toBe("2");
+    const io = capture();
+    expect(await runAction({ env: actionEnv({ host: site.host, key: KEY, urls: "/a", limit: "0" }), out: io.out })).toBe(1);
+    expect(io.lines[0]).toMatch(/^::error::limit must be a whole number of at least 1/);
   });
 
   it("dry-run posts nothing", async () => {

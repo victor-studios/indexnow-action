@@ -253,6 +253,12 @@ function parseUrl(value) {
   }
   return;
 }
+function refreshUrl(content) {
+  const match = content.match(/^\s*[\d.]*\s*[;,]?\s*url\s*=\s*(.*)$/i);
+  if (!match) return;
+  const url = match[1].trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+  return url || void 0;
+}
 function scanHtml(html) {
   const urls = [];
   const errors = [];
@@ -268,6 +274,14 @@ function scanHtml(html) {
       const key = (attrs.property ?? attrs.name ?? "").toLowerCase();
       if (key === "og:url") urls.push({ surface: "og:url", url: attrs.content });
       if (key === "twitter:url") urls.push({ surface: "twitter:url", url: attrs.content });
+      if (key === "og:image" || key === "og:image:url" || key === "og:image:secure_url") {
+        urls.push({ surface: "og:image", url: attrs.content });
+      }
+      if (key === "twitter:image" || key === "twitter:image:src") urls.push({ surface: "twitter:image", url: attrs.content });
+      if ((attrs["http-equiv"] ?? "").toLowerCase() === "refresh") {
+        const target = refreshUrl(attrs.content);
+        if (target) urls.push({ surface: "refresh", url: target });
+      }
     }
   }
   for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
@@ -329,9 +343,9 @@ async function checkDir(dir, options = {}) {
   const errors = [];
   const seen = /* @__PURE__ */ new Set();
   const files = { html: 0, sitemap: 0, text: 0 };
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const path = join2(entry.parentPath, entry.name);
+  for (const entry2 of entries) {
+    if (!entry2.isFile()) continue;
+    const path = join2(entry2.parentPath, entry2.name);
     if (path.split(sep).includes("node_modules")) continue;
     const kind = classify(path);
     if (!kind) continue;
@@ -363,6 +377,9 @@ var SURFACES = [
   "canonical",
   "og:url",
   "twitter:url",
+  "og:image",
+  "twitter:image",
+  "refresh",
   "alternate",
   "JSON-LD",
   "sitemap",
@@ -420,17 +437,55 @@ function firstTag(block, tag) {
   const value = decodeXmlText(match[1]);
   return value || void 0;
 }
+function xmlAttributes(tag) {
+  const out = {};
+  for (const match of tag.matchAll(/([^\s=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    out[match[1].toLowerCase()] = decodeXmlText(match[2] ?? match[3] ?? "");
+  }
+  return out;
+}
+function rootElement(text) {
+  const match = text.match(/<(?![?!])(?:[\w.-]+:)?([\w.-]+)/);
+  return match?.[1]?.toLowerCase();
+}
+function blocks(text, tag) {
+  return [...text.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, "gi"))].map((match) => match[1]);
+}
+function entry(loc, lastmod) {
+  if (!loc) return;
+  return lastmod ? { loc, lastmod } : { loc };
+}
+function atomLink(block) {
+  for (const match of block.matchAll(/<link\b([^>]*?)\/?>/gi)) {
+    const attrs = xmlAttributes(match[1]);
+    const rel = (attrs.rel ?? "alternate").trim().toLowerCase();
+    if (rel === "alternate" && attrs.href) return attrs.href;
+  }
+  return;
+}
 function parseSitemap(xml) {
   const text = xml.replace(/<!--[\s\S]*?-->/g, "");
-  const kind = /<sitemapindex[\s>]/i.test(text) ? "index" : "urlset";
-  const tag = kind === "index" ? "sitemap" : "url";
+  const root = rootElement(text);
   const entries = [];
-  for (const match of text.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, "gi"))) {
-    const block = match[1];
-    const loc = firstTag(block, "loc");
-    if (!loc) continue;
-    const lastmod = firstTag(block, "lastmod");
-    entries.push(lastmod ? { loc, lastmod } : { loc });
+  if (root === "rss") {
+    for (const block of blocks(text, "item")) {
+      const found = entry(firstTag(block, "link"), firstTag(block, "pubDate"));
+      if (found) entries.push(found);
+    }
+    return { kind: "feed", entries };
+  }
+  if (root === "feed") {
+    for (const raw of blocks(text, "entry")) {
+      const block = raw.replace(/<source\b[\s\S]*?<\/source>/gi, "");
+      const found = entry(atomLink(block), firstTag(block, "updated"));
+      if (found) entries.push(found);
+    }
+    return { kind: "feed", entries };
+  }
+  const kind = /<sitemapindex[\s>]/i.test(text) ? "index" : "urlset";
+  for (const block of blocks(text, kind === "index" ? "sitemap" : "url")) {
+    const found = entry(firstTag(block, "loc"), firstTag(block, "lastmod"));
+    if (found) entries.push(found);
   }
   return { kind, entries };
 }
@@ -438,7 +493,7 @@ async function fetchSitemap(url, fetchImpl, timeoutMs) {
   let response;
   try {
     response = await fetchImpl(url, {
-      headers: { Accept: "application/xml, text/xml, */*" },
+      headers: { Accept: "application/xml, text/xml, application/rss+xml, application/atom+xml, */*" },
       signal: AbortSignal.timeout(timeoutMs)
     });
   } catch (error) {
@@ -473,13 +528,13 @@ async function collectSitemap(sitemapUrl, options = {}) {
       for (const [index, sitemap] of parsed.entries()) {
         sitemaps.push(group[index]);
         if (sitemap.kind === "index") {
-          for (const entry of sitemap.entries) next.push(entry.loc);
+          for (const entry2 of sitemap.entries) next.push(entry2.loc);
           continue;
         }
-        for (const entry of sitemap.entries) {
-          if (seenLocs.has(entry.loc)) continue;
-          seenLocs.add(entry.loc);
-          entries.push(entry);
+        for (const entry2 of sitemap.entries) {
+          if (seenLocs.has(entry2.loc)) continue;
+          seenLocs.add(entry2.loc);
+          entries.push(entry2);
         }
       }
     }
@@ -499,9 +554,9 @@ function parseSince(value, now = /* @__PURE__ */ new Date()) {
   return date;
 }
 function filterSince(entries, cutoff) {
-  const kept = entries.filter((entry) => {
-    if (!entry.lastmod) return false;
-    const time = new Date(entry.lastmod).getTime();
+  const kept = entries.filter((entry2) => {
+    if (!entry2.lastmod) return false;
+    const time = new Date(entry2.lastmod).getTime();
     return !Number.isNaN(time) && time >= cutoff.getTime();
   });
   return { kept, dropped: entries.length - kept.length };
@@ -584,16 +639,25 @@ async function run(options) {
       entries = filtered.kept;
       log(`Kept ${entries.length} modified since ${cutoff.toISOString()} (${filtered.dropped} older or undated)`);
     }
-    for (const entry of entries) inputs.push(entry.loc);
+    for (const entry2 of entries) inputs.push(entry2.loc);
   }
   const prepared = prepareUrls(host, inputs);
-  result.urls = prepared.urls;
   result.skipped = prepared.skipped;
   if (prepared.skipped.length > 0) {
     log(`Skipped ${prepared.skipped.length} URL${prepared.skipped.length === 1 ? "" : "s"} that IndexNow would refuse:`);
     for (const item of prepared.skipped.slice(0, 20)) log(`  ${item.url} (${item.reason})`);
     if (prepared.skipped.length > 20) log(`  ...and ${prepared.skipped.length - 20} more`);
   }
+  if (options.limit !== void 0) {
+    if (!Number.isInteger(options.limit) || options.limit < 1)
+      throw new Error(`limit must be a whole number of at least 1, got ${options.limit}`);
+    const leftOut = prepared.urls.length - options.limit;
+    if (leftOut > 0) {
+      prepared.urls = prepared.urls.slice(0, options.limit);
+      log(`Limit ${options.limit}: left out ${leftOut} URL${leftOut === 1 ? "" : "s"}`);
+    }
+  }
+  result.urls = prepared.urls;
   if (options.checkPages && options.checkPages > 0 && prepared.urls.length > 0) {
     const live = await checkLivePages(prepared.urls, options.checkPages, options, host);
     result.findings.push(...live.findings);
@@ -706,6 +770,7 @@ async function runAction(io) {
       dryRun: parseBoolean(getInput(env, "dry-run"), "dry-run"),
       endpoint: getInput(env, "endpoint") || void 0,
       batchSize: parseCount(getInput(env, "batch-size"), "batch-size", 1),
+      limit: parseCount(getInput(env, "limit"), "limit", 1),
       verifyKey: parseBoolean(getInput(env, "verify-key"), "verify-key", true),
       checkDir: getInput(env, "check-dir") || void 0,
       checkPages: parseCount(getInput(env, "check-pages"), "check-pages"),

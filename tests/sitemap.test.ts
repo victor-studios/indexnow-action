@@ -58,6 +58,113 @@ describe("parseSitemap", () => {
   });
 });
 
+describe("parseSitemap, feeds", () => {
+  it("reads an RSS 2.0 feed: link and pubDate of each item", () => {
+    const parsed = parseSitemap(`<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+        <channel>
+          <title>Blog</title>
+          <link>https://example.com/</link>
+          <atom:link href="https://example.com/feed.xml" rel="self" type="application/rss+xml" />
+          <item>
+            <title>First</title>
+            <link>https://example.com/posts/first</link>
+            <pubDate>Mon, 15 Jun 2026 08:00:00 GMT</pubDate>
+          </item>
+          <item>
+            <title>Second</title>
+            <link>https://example.com/posts/second?a=1&amp;b=2</link>
+          </item>
+          <item><title>No link</title></item>
+        </channel>
+      </rss>`);
+    expect(parsed).toEqual({
+      kind: "feed",
+      entries: [
+        { loc: "https://example.com/posts/first", lastmod: "Mon, 15 Jun 2026 08:00:00 GMT" },
+        { loc: "https://example.com/posts/second?a=1&b=2" },
+      ],
+    });
+  });
+
+  it("reads an RSS feed with CDATA titles and links", () => {
+    const parsed = parseSitemap(`<rss version="2.0"><channel>
+      <item>
+        <title><![CDATA[Fish & <chips>]]></title>
+        <link><![CDATA[https://example.com/posts/fish?x=1&y=2]]></link>
+        <description><![CDATA[<p>See <a href="https://other.example/">this</a></p>]]></description>
+        <pubDate>Tue, 16 Jun 2026 10:30:00 +0200</pubDate>
+      </item>
+    </channel></rss>`);
+    expect(parsed.entries).toEqual([{ loc: "https://example.com/posts/fish?x=1&y=2", lastmod: "Tue, 16 Jun 2026 10:30:00 +0200" }]);
+  });
+
+  it("reads an Atom feed: the alternate link (or a link with no rel) and updated of each entry", () => {
+    const parsed = parseSitemap(`<?xml version="1.0" encoding="utf-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Blog</title>
+        <link href="https://example.com/" />
+        <link rel="self" href="https://example.com/atom.xml" />
+        <updated>2026-06-16T00:00:00Z</updated>
+        <entry>
+          <title type="html"><![CDATA[One]]></title>
+          <link rel="edit" href="https://example.com/api/posts/1" />
+          <link rel="alternate" type="text/html" href="https://example.com/posts/one" />
+          <updated>2026-06-15T08:00:00Z</updated>
+        </entry>
+        <entry>
+          <title>Two</title>
+          <link href='https://example.com/posts/two?a=1&amp;b=2'/>
+          <updated>2026-06-14T08:00:00Z</updated>
+        </entry>
+        <entry>
+          <title>Copied from elsewhere</title>
+          <source><link href="https://other.example/" /><updated>2020-01-01T00:00:00Z</updated></source>
+          <link rel="alternate" href="https://example.com/posts/three" />
+        </entry>
+        <entry>
+          <title>Only an enclosure</title>
+          <link rel="enclosure" href="https://example.com/a.mp3" />
+        </entry>
+      </feed>`);
+    expect(parsed).toEqual({
+      kind: "feed",
+      entries: [
+        { loc: "https://example.com/posts/one", lastmod: "2026-06-15T08:00:00Z" },
+        { loc: "https://example.com/posts/two?a=1&b=2", lastmod: "2026-06-14T08:00:00Z" },
+        { loc: "https://example.com/posts/three" },
+      ],
+    });
+  });
+
+  it("returns no entries for a feed with no items", () => {
+    expect(parseSitemap(`<rss version="2.0"><channel><title>Empty</title><link>https://example.com/</link></channel></rss>`)).toEqual({
+      kind: "feed",
+      entries: [],
+    });
+    expect(parseSitemap(`<feed xmlns="http://www.w3.org/2005/Atom"><link href="https://example.com/" /></feed>`)).toEqual({
+      kind: "feed",
+      entries: [],
+    });
+  });
+
+  it("works with since: RSS dates are parsed like sitemap dates", () => {
+    const { entries } = parseSitemap(`<rss><channel>
+      <item><link>https://example.com/new</link><pubDate>Mon, 15 Jun 2026 08:00:00 GMT</pubDate></item>
+      <item><link>https://example.com/old</link><pubDate>Thu, 01 Jan 2026 08:00:00 GMT</pubDate></item>
+    </channel></rss>`);
+    const { kept } = filterSince(entries, parseSince("24h", new Date("2026-06-15T12:00:00Z")));
+    expect(kept.map((entry) => entry.loc)).toEqual(["https://example.com/new"]);
+  });
+
+  it("collectSitemap reads a feed URL like a sitemap", async () => {
+    const feed = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="https://example.com/a"/></entry></feed>`;
+    const fetchImpl = fakeFetch({ "https://example.com/atom.xml": xml(feed) });
+    const collected = await collectSitemap("https://example.com/atom.xml", { fetch: fetchImpl });
+    expect(collected).toEqual({ entries: [{ loc: "https://example.com/a" }], sitemaps: ["https://example.com/atom.xml"] });
+  });
+});
+
 describe("decodeXmlText", () => {
   it("leaves unknown entities alone", () => {
     expect(decodeXmlText("a &nbsp; b &lt; c")).toBe("a &nbsp; b < c");
