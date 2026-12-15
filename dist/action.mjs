@@ -219,6 +219,14 @@ function attributes(tag) {
 function isLocalHost(hostname) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (host === "localhost" || host === "0.0.0.0" || host === "::1" || host === "::") return true;
+  const mapped = host.match(/^(?:0{1,4}:){5}ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/) ?? host.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mapped) {
+    const high = Number.parseInt(mapped[1], 16);
+    const low = Number.parseInt(mapped[2], 16);
+    return isLocalHost(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+  }
+  const dotted = host.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (dotted) return isLocalHost(dotted[1]);
   if (/\.(localhost|local|test|internal|lan|home\.arpa)$/.test(host)) return true;
   if (/(^|\.)(sslip\.io|nip\.io|xip\.io|localtest\.me|lvh\.me)$/.test(host)) return true;
   const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
@@ -308,7 +316,15 @@ function classify(file) {
   return;
 }
 async function checkDir(dir, options = {}) {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  let entries;
+  try {
+    entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") {
+      throw new Error(`check-dir "${dir}" is not a folder. Build the site first, or fix the path.`);
+    }
+    throw error;
+  }
   const findings = [];
   const errors = [];
   const seen = /* @__PURE__ */ new Set();
