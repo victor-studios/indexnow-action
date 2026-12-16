@@ -50,6 +50,22 @@ If your host deploys on its own after the push (Vercel, Netlify, Cloudflare Page
 
 Try it first with `dry-run: "true"`: it does everything except the POST.
 
+### Pin a version
+
+`@v0` follows the latest 0.x release, so you get fixes without editing the workflow. To control exactly what runs, pin a release tag, or a full commit SHA with the tag as a comment (Dependabot can update both):
+
+```yaml
+- uses: victor-studios/indexnow-action@v0.1.0
+  with:
+    host: example.com
+    key: ${{ vars.INDEXNOW_KEY }}
+
+# or, immutable:
+- uses: victor-studios/indexnow-action@66d05da868cd5ac45252ba967b8da65a426e2a75 # v0.1.0
+```
+
+Inputs marked as new in [CHANGELOG.md](CHANGELOG.md) under "Unreleased" (`limit`, RSS and Atom feeds) need the next release.
+
 ## A real example: check the build, then submit what changed
 
 ```yaml
