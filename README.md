@@ -235,6 +235,10 @@ Facts about `bojieyang/indexnow-action` are from its README as of December 2026.
 - The key is public by design. Its only job is to prove you control the host. Rotate it by publishing a new key file.
 - `host` is strict because the protocol is: `example.com` and `www.example.com` need separate submissions.
 
+## Related
+
+[next-indexing-kit](https://github.com/victor-studios/next-indexing-kit) (one indexing switch for Next.js sites); [ai-crawlers](https://github.com/victor-studios/ai-crawlers) (verified AI crawler data); [honest-lint](https://github.com/victor-studios/honest-lint) (check articles before they are published).
+
 ## Contributing
 
 Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). The test suite never calls the real IndexNow API; it uses a local server.
